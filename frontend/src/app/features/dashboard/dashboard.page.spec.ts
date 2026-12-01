@@ -12,6 +12,7 @@ import { AuthService, AuthUser } from '../../core/auth/auth.service';
 import { DashboardService } from '../../core/dashboard/dashboard.service';
 import { LoginPage } from '../auth/login.page';
 import { RegisterPage } from '../auth/register.page';
+import { AdminUsersPage } from '../admin/users.page';
 import { DashboardPage } from './dashboard.page';
 
 describe('Dashboard navigation', () => {
@@ -34,6 +35,8 @@ describe('Dashboard navigation', () => {
       'login',
       'register',
       'logout',
+      'listUsers',
+      'listAuditEvents',
     ]);
     Object.defineProperty(auth, 'currentUser', { value: signal<AuthUser | null>(null) });
     auth.loadCurrentUser.and.returnValue(of(null));
@@ -210,6 +213,24 @@ describe('Dashboard navigation', () => {
     expect(harness.routeNativeElement?.textContent).toContain('No se pudo cerrar la sesión');
   });
 
+  it('reuses the authenticated header on the administration page', async () => {
+    auth.currentUser.set({ ...user, role: 'ADMIN' });
+    auth.loadCurrentUser.and.returnValue(of({ ...user, role: 'ADMIN' }));
+    auth.listUsers.and.returnValue(of({ items: [], total: 0, limit: 25, offset: 0 }));
+    auth.listAuditEvents.and.returnValue(of({ items: [], total: 0, limit: 8, offset: 0 }));
+    auth.logout.and.returnValue(throwError(() => new HttpErrorResponse({ status: 503 })));
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/app/administracion/usuarios', AdminUsersPage);
+    const page = harness.routeNativeElement as HTMLElement;
+    const header = page.querySelector('app-login-header')!;
+
+    expect(header.querySelector('a')?.getAttribute('href')).toBe('/app/dashboard');
+    (header.querySelector('button') as HTMLButtonElement).click();
+    harness.detectChanges();
+    expect(header.textContent).toContain('No se pudo cerrar la sesión');
+    expect(page.querySelectorAll('app-login-header').length).toBe(1);
+  });
+
   it('shows available charts even when SECOP is unavailable', async () => {
     setAuthenticated();
     dashboard.getAnalyticsChart.and.callFake((id) =>
@@ -229,15 +250,30 @@ describe('Dashboard navigation', () => {
     expect(page.querySelector('app-analytics-chart canvas')).not.toBeNull();
   });
 
+  it('replaces the median chart with independent manufacturer references', async () => {
+    setAuthenticated();
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/app/dashboard', DashboardPage);
+    const page = harness.routeNativeElement as HTMLElement;
+    expect(page.querySelector('app-equipment-price-reference')?.textContent)
+      .toContain('Inteligencia de precios por fabricante');
+    expect(page.textContent).not.toContain('Precio unitario mediano (USD, sin anomalías)');
+    expect(page.textContent).toContain('FOB total de la muestra de precios');
+    expect(page.textContent).toContain('Variación % anual de la mediana');
+  });
+
   it('orders monthly TRM values and does not invent an export date', async () => {
     setAuthenticated();
     dashboard.getAnalyticsChart.and.callFake((id) =>
       id === 'trm_mensual_2021_2026'
         ? of({
             data: [
-              { PERIODO: '2025-03-01T00:00:00', ANIO: 2025, MES: 3, TRM_PROMEDIO_COP_USD: 4100 },
-              { PERIODO: '2024-12-01T00:00:00', ANIO: 2024, MES: 12, TRM_PROMEDIO_COP_USD: 3900 },
-              { PERIODO: '2025-02-01T00:00:00', ANIO: 2025, MES: 2, TRM_PROMEDIO_COP_USD: 4200 },
+              { PERIODO: '2025-03-01T00:00:00', ANIO: 2025, MES: 3, TRM_PROMEDIO_COP_USD: 4100,
+                FECHA_TRM_DIARIA: '2025-03-25', TRM_DIARIA_COP_USD: 4350 },
+              { PERIODO: '2024-12-01T00:00:00', ANIO: 2024, MES: 12, TRM_PROMEDIO_COP_USD: 3900,
+                FECHA_TRM_DIARIA: null, TRM_DIARIA_COP_USD: null },
+              { PERIODO: '2025-02-01T00:00:00', ANIO: 2025, MES: 2, TRM_PROMEDIO_COP_USD: 4200,
+                FECHA_TRM_DIARIA: null, TRM_DIARIA_COP_USD: null },
             ],
             generated_at: null,
           })
@@ -258,11 +294,16 @@ describe('Dashboard navigation', () => {
     expect(page.querySelector('main figure')).toBe(figure);
     expect(figure.textContent).toContain('Fecha de exportación no disponible');
     expect(figure.textContent).toContain('2025-03');
+    expect(figure.textContent).toContain('TRM diaria');
+    expect(figure.textContent).toContain('2025-03-25');
+    expect(figure.textContent).toContain('4.350');
+    expect(figure.textContent).toContain('Promedio del último mes visible');
     const year = figure.querySelector('select')!;
     year.value = '2024';
     year.dispatchEvent(new Event('change'));
     harness.detectChanges();
     expect(figure.textContent).toContain('2024-12');
+    expect(figure.textContent).toContain('2025-03-25');
     expect((chart.getOption() as { series: { data: number[] }[] }).series[0].data).toEqual([3900]);
   });
 

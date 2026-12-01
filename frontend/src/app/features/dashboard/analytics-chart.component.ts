@@ -70,9 +70,19 @@ export interface AnalyticsChartSpec {
       } @else if (state() === 'ready') {
         <p class="mt-2 text-xs text-slate-500">Fecha de exportación no disponible.</p>
       }
+      @if (spec.id === 'trm_mensual_2021_2026' && state() === 'ready') {
+        @if (dailyTrm(); as daily) {
+          <div class="mt-4 rounded-xl border border-teal-100 bg-white/80 px-4 py-3">
+            <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">TRM diaria · {{ daily.date }}</p>
+            <p class="mt-1 text-2xl font-bold text-[#087e75]">{{ format(daily.value) }} <span class="text-sm font-medium">COP/USD</span></p>
+          </div>
+        } @else {
+          <p class="mt-4 text-sm text-slate-600">TRM diaria no disponible. Ejecuta la actualización de TRM.</p>
+        }
+      }
       @if (spec.id === 'trm_mensual_2021_2026' && state() === 'ready' && latestTrm(); as latest) {
         <div class="mt-4 rounded-xl border border-teal-100 bg-white/80 px-4 py-3">
-          <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Último mes visible · {{ latest.month }}</p>
+          <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Promedio del último mes visible · {{ latest.month }}</p>
           <p class="mt-1 text-2xl font-bold text-[#087e75]">{{ format(latest.value) }} <span class="text-sm font-medium">COP/USD</span></p>
         </div>
       }
@@ -126,6 +136,31 @@ export interface AnalyticsChartSpec {
       }
       <div #chartElement class="mt-3 w-full" [hidden]="state() !== 'ready' || filteredRows().length === 0"
         [style.height.px]="spec.horizontal ? 260 : 340" role="img" [attr.aria-label]="spec.title"></div>
+      @if (state() === 'ready' && filteredRows().length > 0) {
+        <details class="mt-3 text-sm text-slate-700">
+          <summary class="cursor-pointer font-semibold text-blue-800">Ver datos de la gráfica</summary>
+          <div class="mt-2 max-h-72 overflow-auto" tabindex="0" aria-label="Filas de la gráfica">
+            <table class="w-full border-collapse text-left" [attr.aria-label]="spec.title">
+              <thead>
+                <tr class="border-b border-slate-200">
+                  @for (column of tableColumns(); track column.key) {
+                    <th class="px-2 py-2" scope="col">{{ column.label }}</th>
+                  }
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of filteredRows(); track $index) {
+                  <tr class="border-b border-slate-100">
+                    @for (column of tableColumns(); track column.key) {
+                      <td class="px-2 py-2">{{ format(row[column.key]) }}</td>
+                    }
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </details>
+      }
     </figure>
   `,
   styles: [`
@@ -187,6 +222,23 @@ export class AnalyticsChartComponent implements OnInit, AfterViewInit, OnDestroy
   protected countryOptions(): string[] { return this.options(this.spec.country, true); }
   protected importerOptions(): string[] { return this.options(this.spec.importer, true); }
 
+  protected tableColumns(): { key: string; label: string }[] {
+    const { x, y, unit, group, family, details } = this.spec;
+    const labels: Record<string, string> = {
+      PERIODO: 'Período', ANIO: 'Año', PAIS_ORIGEN: 'País de origen', FAMILIA: 'Familia',
+      FAMILIA_NOMBRE: 'Familia', EQUIPO_CLASIFICADO: 'Equipo', NOMBRE: 'Importador',
+      EQUIPOS_RELACIONADOS: 'Equipo', ESTADO_REGISTRO: 'Estado', n: 'Partidas',
+      unidades: 'Unidades', p25: 'Percentil 25', p75: 'Percentil 75',
+      VAR_PCT_MEDIANA: 'Variación (%)', MUESTRA_PEQUENA: 'Muestra pequeña',
+      PRIMA_PCT_VS_FAMILIA: 'Prima (%)', CUOTA_UNIDADES_PCT: 'Cuota de unidades (%)',
+      TOP5_PCT: 'Cuota del top 5 (%)', n_importadores: 'Importadores',
+      count: 'Contratos', median: 'Mediana',
+    };
+    return [...new Set([x, group, family, y, ...(details ?? [])])]
+      .filter((key): key is string => key !== undefined)
+      .map((key) => ({ key, label: key === y ? 'Valor (' + unit + ')' : labels[key] ?? key }));
+  }
+
   protected filteredRows(): AnalyticsRow[] {
     let rows = this.rows();
     if (this.spec.id === 'cuotas_importadores' && this.family()) {
@@ -238,6 +290,7 @@ export class AnalyticsChartComponent implements OnInit, AfterViewInit, OnDestroy
 
   protected format(value: AnalyticsValue | undefined): string {
     if (value == null) return 'n/d';
+    if (typeof value === 'boolean') return value ? 'Sí' : 'No';
     return typeof value === 'number'
       ? new Intl.NumberFormat('es-CO', { maximumFractionDigits: 2 }).format(value)
       : String(value);
@@ -249,6 +302,14 @@ export class AnalyticsChartComponent implements OnInit, AfterViewInit, OnDestroy
       .sort((a, b) => String(b['PERIODO']).localeCompare(String(a['PERIODO'])))[0];
     if (!latest || typeof latest['PERIODO'] !== 'string' || typeof latest['TRM_PROMEDIO_COP_USD'] !== 'number') return null;
     return { month: latest['PERIODO'].slice(0, 7), value: latest['TRM_PROMEDIO_COP_USD'] };
+  }
+
+  protected dailyTrm(): { date: string; value: number } | null {
+    const latest = this.rows()
+      .filter((row) => typeof row['FECHA_TRM_DIARIA'] === 'string' && typeof row['TRM_DIARIA_COP_USD'] === 'number')
+      .sort((a, b) => String(b['FECHA_TRM_DIARIA']).localeCompare(String(a['FECHA_TRM_DIARIA'])))[0];
+    if (!latest || typeof latest['FECHA_TRM_DIARIA'] !== 'string' || typeof latest['TRM_DIARIA_COP_USD'] !== 'number') return null;
+    return { date: latest['FECHA_TRM_DIARIA'], value: latest['TRM_DIARIA_COP_USD'] };
   }
 
   private initializeChart(): void {

@@ -1,0 +1,15 @@
+<header class="border-b border-slate-200 bg-white px-5 py-4">
+  <div class="mx-auto flex max-w-7xl items-center justify-between gap-4">
+    <a routerLink="/app/dashboard" class="text-xl font-bold text-[#0B1736]">
+      BioPrice <span class="text-[#008f85]">BI</span>
+    </a>
+    <button type="button" class="text-sm font-semibold text-slate-700 underline" (click)="signOut()">
+      Cerrar sesión
+    </button>
+  </div>
+  @if (errorMessage()) {
+    <p class="mx-auto mt-4 max-w-7xl rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800" role="alert">
+      {{ errorMessage() }}
+    </p>
+  }
+</header>

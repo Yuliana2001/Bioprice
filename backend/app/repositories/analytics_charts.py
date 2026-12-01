@@ -86,6 +86,10 @@ CHART_COLUMNS: dict[str, dict[str, str]] = {
 
 OPTIONAL_CHART_COLUMNS: dict[str, dict[str, str]] = {
     "cuotas_importadores": {"_fob": "number"},
+    "trm_mensual_2021_2026": {
+        "FECHA_TRM_DIARIA": "text",
+        "TRM_DIARIA_COP_USD": "number",
+    },
 }
 
 MAX_FILE_BYTES = 16 * 1024 * 1024

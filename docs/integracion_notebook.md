@@ -54,6 +54,22 @@ la celda independiente no contiene fecha de exportación, por lo que el
 dashboard la indica como desconocida. Las nuevas exportaciones con el módulo
 incluyen esa fecha en el Parquet y el manifiesto.
 
+Para actualizar la TRM sin volver a ejecutar el notebook, ejecuta desde la
+raíz del proyecto:
+
+```powershell
+py actualizar_trm.py
+```
+
+El archivo consulta la Superfinanciera, recalcula el último mes existente y
+los meses posteriores hasta la fecha actual de Colombia, contando cada día de
+vigencia de la tasa. El mes en curso es un promedio parcial. Conserva los meses
+anteriores y también guarda la TRM diaria consultada para la fecha actual,
+que el dashboard muestra por separado con su fecha. Actualiza el Parquet y
+su entrada en el manifiesto del directorio
+configurado para el dashboard. Necesita el entorno del backend configurado y
+acceso a internet. Después, recarga el dashboard en el navegador.
+
 Después de exportar, espera a que Drive para escritorio termine de sincronizar
 y ejecuta en PowerShell desde la raíz del proyecto:
 
@@ -64,7 +80,8 @@ y ejecuta en PowerShell desde la raíz del proyecto:
 Actualiza el dashboard en el navegador. No vuelvas a sobrescribir el Parquet
 de TRM con la celda independiente después de ejecutar el módulo: quedaría
 desajustado respecto al manifiesto. Si ocurre, vuelve a ejecutar el módulo y
-sincroniza de nuevo.
+sincroniza de nuevo. La sincronización también puede reemplazar la TRM
+actualizada localmente; vuelve a ejecutar `py actualizar_trm.py` después.
 
 ## Cuota de valor FOB por importador
 

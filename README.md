@@ -22,14 +22,14 @@ PostgreSQL se reserva para usuarios, roles, sesiones y auditoría. Los registros
 
 1. Crea el archivo de configuración real en la raíz del repositorio: copia `.env.example` a `.env`.
    Pydantic Settings lo carga mediante `ROOT_DIR / ".env"` desde [backend/app/core/config.py](backend/app/core/config.py).
-   Configura en ese `.env` una base PostgreSQL local y genera
+   Configura en ese `.env` una base PostgreSQL local con el prefijo `postgresql+pg8000://` y genera
    `BIOPRICE_AUTH_SECRET_KEY` con `uv run python -c "import secrets; print(secrets.token_urlsafe(48))"`.
    No guardes `.env` en Git.
-2. Desde `backend/`, ejecuta `uv sync` y `uv run alembic upgrade head`.
+2. Desde `backend/`, ejecuta `uv sync` y `uv run python -m alembic upgrade head`.
 3. Crea el primer administrador de forma interactiva con
    `uv run python -m app.cli create-admin`. La contraseña se solicita sin mostrarla y no se acepta
    como argumento de terminal.
-4. Inicia FastAPI con `uv run uvicorn app.main:app --reload --host 127.0.0.1 --port 8000`.
+4. Inicia FastAPI con `uv run python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000`.
 5. Desde `frontend/`, ejecuta `npm ci` y luego `npm start`. El servidor Angular reenvía `/api` a FastAPI.
 6. Comprueba `http://127.0.0.1:8000/api/health` y accede a `http://localhost:4200/ingresar`.
 

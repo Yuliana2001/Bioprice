@@ -10,6 +10,8 @@ import {
 } from '../../core/dashboard/dashboard.service';
 import { BrandModelChartComponent } from './brand-model-chart.component';
 import { AnalyticsChartComponent, AnalyticsChartSpec } from './analytics-chart.component';
+import { EquipmentPriceReferenceComponent } from './equipment-price-reference.component';
+import { LoginHeader } from '../../shared/login-header/login-header';
 
 interface ChartGroup {
   category: string;
@@ -18,24 +20,21 @@ interface ChartGroup {
 
 @Component({
   selector: 'app-dashboard-page',
-  imports: [DatePipe, RouterLink, BrandModelChartComponent, AnalyticsChartComponent],
+  imports: [RouterLink, AnalyticsChartComponent, EquipmentPriceReferenceComponent, LoginHeader],
   template: `
-    <header class="border-b border-slate-200 bg-white px-5 py-4">
-      <div class="mx-auto flex max-w-7xl items-center justify-between gap-4">
-        <a routerLink="/app/dashboard" class="text-xl font-bold text-[#0B1736]">
-          BioPrice <span class="text-[#008f85]">BI</span>
-        </a>
-        <button type="button" class="text-sm font-semibold text-slate-700 underline" (click)="signOut()">
-          Cerrar sesión
-        </button>
-      </div>
-    </header>
+    <app-login-header />
     <div class="mx-auto flex min-h-[calc(100vh-4rem)] max-w-7xl flex-col bg-[#f8fafc] md:flex-row">
       <aside class="border-b border-slate-200 bg-white p-5 md:w-56 md:border-b-0 md:border-r">
         <nav aria-label="Navegación de la plataforma" class="flex flex-wrap gap-2 md:flex-col">
           <a routerLink="/app/dashboard" aria-current="page" class="rounded-xl bg-blue-50 px-4 py-3 text-sm font-semibold text-blue-800">
             Dashboard
           </a>
+          @for (section of sections; track section.id) {
+            <a [routerLink]="[]" [fragment]="section.id" (click)="openSection(section.id)"
+              class="rounded-xl px-4 py-2 text-sm font-medium text-slate-700 hover:bg-blue-50 hover:text-blue-800">
+              {{ section.label }}
+            </a>
+          }
           @if (auth.currentUser()?.role === 'ADMIN') {
             <a routerLink="/app/administracion/usuarios" class="rounded-xl px-4 py-3 text-sm font-semibold text-slate-600 hover:bg-slate-50">
               Administración de usuarios
@@ -45,73 +44,32 @@ interface ChartGroup {
       </aside>
       <main id="contenido" class="min-w-0 flex-1 p-5 sm:p-8">
         <p class="text-sm font-medium text-slate-600">Bienvenido/a, {{ auth.currentUser()?.name }}</p>
-        <h1 class="mt-2 text-3xl font-semibold tracking-tight text-[#0B1736]">Dashboard de BioPrice BI</h1>
-        @if (actionError()) {
-          <p class="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800" role="alert">{{ actionError() }}</p>
-        }
+        <h1 class="mt-2 text-3xl font-semibold tracking-tight text-[#0B1736]">Importaciones de equipos biomédicos</h1>
+        <p class="mt-2 text-sm text-slate-600">Consulta valores declarados, compara orígenes e importadores y revisa la evidencia disponible para cada familia.</p>
         <section class="mt-8" aria-label="Tendencia de la TRM">
           <app-analytics-chart [spec]="trmChart" />
         </section>
         <section class="mt-8" aria-labelledby="general-title">
-          <h2 id="general-title" class="mb-4 text-xl font-semibold text-[#0B1736]">Resumen general de equipos biomédicos</h2>
+          <h2 id="general-title" class="mb-4 text-xl font-semibold text-[#0B1736]">Cobertura de equipos clasificados</h2>
           <app-analytics-chart [spec]="distributionChart" />
         </section>
-        <section class="mt-8" aria-labelledby="invima-title">
-          <h2 id="invima-title" class="mb-4 text-xl font-semibold text-[#0B1736]">Registros INVIMA y coincidencias DIAN–INVIMA</h2>
-          <app-analytics-chart [spec]="invimaChart" />
-        </section>
+
         <section class="mt-8" aria-labelledby="chart-title">
-          <h2 id="chart-title" class="text-xl font-semibold text-[#0B1736]">
-            Análisis de marcas y modelos coincidentes
-          </h2>
-          <p class="mt-2 text-sm leading-6 text-slate-600">
-            Coincidencias DIAN–INVIMA del notebook, hasta 15 marcas y productos por categoría.
-          </p>
-          @if (periodStart() && periodEnd()) {
-            <p class="mt-2 text-sm text-slate-500">
-              Período DIAN: {{ periodStart() | date: 'dd/MM/yyyy' }} – {{ periodEnd() | date: 'dd/MM/yyyy' }}
-            </p>
-          }
-          @if (generatedAt()) {
-            <p class="mt-2 text-sm text-slate-500">
-              Resultados exportados: {{ generatedAt() | date: 'dd/MM/yyyy HH:mm' }}
-            </p>
-          }
-          @if (state() === 'loading') {
-            <p class="mt-6 rounded-xl bg-white p-5 text-slate-600" role="status">Cargando resultados…</p>
-          } @else if (state() === 'missing') {
-            <p class="mt-6 rounded-xl bg-white p-5 text-slate-600" role="status">
-              El archivo de resultados todavía no está disponible. Debe exportarse desde Colab y sincronizarse.
-            </p>
-          } @else if (state() === 'error') {
-            <div class="mt-6 rounded-xl bg-red-50 p-5 text-red-800" role="alert">
-              <p>No se pudieron cargar los resultados. Verifica el archivo o intenta nuevamente.</p>
-              <button type="button" class="mt-3 text-sm font-semibold underline" (click)="loadData()">Reintentar</button>
-            </div>
-          } @else if (groups().length === 0) {
-            <p class="mt-6 rounded-xl bg-white p-5 text-slate-600" role="status">
-              No hay coincidencias en los resultados exportados.
-            </p>
-          } @else {
-            <div class="mt-6 grid gap-4 lg:grid-cols-2">
-              @for (group of groups(); track group.category) {
-                <app-brand-model-chart [category]="group.category" [rows]="group.rows" />
-              }
-            </div>
-          }
+         
         </section>
-        <section class="mt-8" aria-labelledby="prices-title">
-          <h2 id="prices-title" class="mb-4 text-xl font-semibold text-[#0B1736]">Análisis histórico de precios</h2>
+        <section class="mt-8 scroll-mt-6" id="costos" tabindex="-1" aria-labelledby="prices-title">
           <div class="grid gap-4 xl:grid-cols-2">
-            @for (spec of priceCharts; track spec.id) { <app-analytics-chart [spec]="spec" /> }
+            @for (spec of priceCharts; track spec.title; let index = $index) {
+              <app-analytics-chart [spec]="spec" />
+              @if (index === 0) { <app-equipment-price-reference class="min-w-0 xl:col-span-2" /> }
+            }
           </div>
-          <p class="mt-3 text-sm text-slate-600">La distribución de precio de Streamlit aún no está exportada.</p>
         </section>
-        <section class="mt-8" aria-labelledby="country-title">
+        <section class="mt-8 scroll-mt-6" id="origen" tabindex="-1" aria-labelledby="country-title">
           <h2 id="country-title" class="mb-4 text-xl font-semibold text-[#0B1736]">Comparación por país de origen</h2>
           <app-analytics-chart [spec]="countryChart" />
         </section>
-        <section class="mt-8" aria-labelledby="importers-title">
+        <section class="mt-8 scroll-mt-6" id="importadores" tabindex="-1" aria-labelledby="importers-title">
           <h2 id="importers-title" class="mb-4 text-xl font-semibold text-[#0B1736]">Importadores y concentración del mercado</h2>
           <div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
             @for (spec of importerCharts; track spec.id) {
@@ -120,12 +78,12 @@ interface ChartGroup {
           </div>
           <p class="mt-3 text-sm text-slate-600">El perfil de importadores de Streamlit aún no está exportado.</p>
         </section>
-        <section class="mt-8" aria-labelledby="secop-title">
+        <section class="mt-8 scroll-mt-6" id="secop" tabindex="-1" aria-labelledby="secop-title">
           <h2 id="secop-title" class="mb-4 text-xl font-semibold text-[#0B1736]">Contratación pública SECOP II</h2>
           <app-analytics-chart [spec]="secopChart" />
           <p class="mt-3 text-sm text-slate-600">La gráfica de valor adjudicado de Streamlit aún no está exportada.</p>
         </section>
-        <section class="mt-8" aria-labelledby="quality-title">
+        <section class="mt-8 scroll-mt-6" id="calidad" tabindex="-1" aria-labelledby="quality-title">
           <h2 id="quality-title" class="text-xl font-semibold text-[#0B1736]">Calidad y ML</h2>
           <p class="mt-3 text-sm text-slate-600">La gráfica de confianza de Streamlit aún no está exportada.</p>
         </section>
@@ -137,6 +95,20 @@ export class DashboardPage implements OnInit {
   protected readonly auth = inject(AuthService);
   private readonly dashboard = inject(DashboardService);
   private readonly router = inject(Router);
+  protected readonly sections = [
+    { id: 'costos', label: 'Valores y TRM' },
+    { id: 'origen', label: 'Países de origen' },
+    { id: 'importadores', label: 'Importadores' },
+    { id: 'evidencia', label: 'Fichas e INVIMA' },
+    { id: 'secop', label: 'SECOP II' },
+    { id: 'calidad', label: 'Calidad de datos' },
+  ];
+
+  protected openSection(id: string): void {
+    const section = document.getElementById(id);
+    section?.focus({ preventScroll: true });
+    section?.scrollIntoView();
+  }
 
   protected readonly distributionChart: AnalyticsChartSpec = {
     id: 'distribucion_equipos', title: 'Distribución de equipos biomédicos',
@@ -149,24 +121,14 @@ export class DashboardPage implements OnInit {
     group: 'ESTADO_REGISTRO', family: 'EQUIPOS_RELACIONADOS',
   };
   protected readonly priceCharts: AnalyticsChartSpec[] = [
-    {
-      id: 'precio_mediano_anual', title: 'Precio unitario mediano (USD, sin anomalías)',
-      x: 'PERIODO', y: 'mediana', unit: 'USD', type: 'line', group: 'FAMILIA',
-      family: 'FAMILIA', year: 'PERIODO', logarithmic: true,
-      details: ['n', 'p25', 'p75', 'VAR_PCT_MEDIANA', 'MUESTRA_PEQUENA'],
-      note: 'Escala logarítmica; los períodos con menos de cinco registros son poco fiables.',
-    },
-    {
-      id: 'variacion_mediana_anual', title: 'Variación % anual de la mediana',
-      x: 'PERIODO', y: 'VAR_PCT_MEDIANA', unit: '%', type: 'bar', group: 'FAMILIA',
-      family: 'FAMILIA', year: 'PERIODO', details: ['n', 'MUESTRA_PEQUENA'],
-    },
+    
+
   ];
   protected readonly trmChart: AnalyticsChartSpec = {
     id: 'trm_mensual_2021_2026', title: 'Tendencia mensual de la TRM',
     x: 'PERIODO', y: 'TRM_PROMEDIO_COP_USD', unit: 'COP/USD', type: 'line',
     year: 'ANIO', monthlyPeriod: true,
-    note: 'Promedio mensual exportado desde el notebook; no es una tasa diaria. El eje vertical se ajusta a los datos visibles.',
+    note: 'La gráfica muestra promedios mensuales; el mes actual incluye los días transcurridos. El eje vertical se ajusta a los datos visibles.',
   };
   protected readonly countryChart: AnalyticsChartSpec = {
     id: 'precio_pais', title: 'Precio mediano por país de origen',
@@ -201,7 +163,6 @@ export class DashboardPage implements OnInit {
   protected readonly generatedAt = signal<string | null>(null);
   protected readonly periodStart = signal<string | null>(null);
   protected readonly periodEnd = signal<string | null>(null);
-  protected readonly actionError = signal<string | null>(null);
 
   ngOnInit(): void {
     this.loadData();
@@ -235,17 +196,4 @@ export class DashboardPage implements OnInit {
     });
   }
 
-  protected signOut(): void {
-    this.actionError.set(null);
-    this.auth.logout().subscribe({
-      next: () => void this.router.navigateByUrl('/ingresar'),
-      error: (error: unknown) => {
-        if (error instanceof HttpErrorResponse && error.status === 401 && error.url?.endsWith('/api/auth/logout')) {
-          void this.router.navigate(['/ingresar'], { queryParams: { sesion: 'no-valida' } });
-        } else {
-          this.actionError.set('No se pudo cerrar la sesión. Inténtalo nuevamente.');
-        }
-      },
-    });
-  }
 }

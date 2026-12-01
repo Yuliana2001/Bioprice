@@ -2,7 +2,6 @@ import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule, ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
-import { Router } from '@angular/router';
 
 import {
   AuditEvent,
@@ -11,13 +10,13 @@ import {
   UserRole,
 } from '../../core/auth/auth.service';
 import { SiteFooterComponent } from '../../shared/site-footer/site-footer.component';
-import { SiteHeaderComponent } from '../../shared/site-header/site-header.component';
+import { LoginHeader } from '../../shared/login-header/login-header';
 
 @Component({
   selector: 'app-admin-users-page',
-  imports: [DatePipe, FormsModule, ReactiveFormsModule, SiteFooterComponent, SiteHeaderComponent],
+  imports: [DatePipe, FormsModule, ReactiveFormsModule, SiteFooterComponent, LoginHeader],
   template: `
-    <app-site-header />
+    <app-login-header />
     <main id="contenido" class="min-h-screen bg-[#f8fafc] px-5 py-10 sm:px-8">
       <div class="mx-auto max-w-7xl">
         <div class="flex flex-wrap items-start justify-between gap-5">
@@ -33,13 +32,6 @@ import { SiteHeaderComponent } from '../../shared/site-header/site-header.compon
               seguridad.
             </p>
           </div>
-          <button
-            class="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-white"
-            type="button"
-            (click)="signOut()"
-          >
-            Cerrar sesión
-          </button>
         </div>
 
         @if (errorMessage()) {
@@ -257,7 +249,6 @@ import { SiteHeaderComponent } from '../../shared/site-header/site-header.compon
 export class AdminUsersPage implements OnInit {
   private readonly formBuilder = inject(FormBuilder);
   private readonly auth = inject(AuthService);
-  private readonly router = inject(Router);
 
   protected readonly pageSize = 25;
   protected readonly roles: UserRole[] = ['ADMIN', 'ANALISTA', 'VISUALIZADOR'];
@@ -383,19 +374,6 @@ export class AdminUsersPage implements OnInit {
 
   protected firstVisible(): number {
     return this.totalUsers() === 0 ? 0 : this.offset() + 1;
-  }
-
-  protected signOut(): void {
-    this.auth.logout().subscribe({
-      next: () => void this.router.navigateByUrl('/ingresar'),
-      error: (error: unknown) => {
-        if (error instanceof HttpErrorResponse && error.status === 401 && error.url?.endsWith('/api/auth/logout')) {
-          void this.router.navigate(['/ingresar'], { queryParams: { sesion: 'no-valida' } });
-        } else {
-          this.errorMessage.set(this.describeError(error));
-        }
-      },
-    });
   }
 
   private loadAuditEvents(): void {
