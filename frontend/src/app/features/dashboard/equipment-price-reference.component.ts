@@ -15,7 +15,6 @@ use([CustomChart, GridComponent, TooltipComponent, LegendComponent, CanvasRender
 type Currency = 'USD' | 'COP';
 interface PriceRow extends EquipmentPriceReference {
   period: string;
-  approximate: boolean;
 }
 
 function median(values: number[]): number {
@@ -39,25 +38,19 @@ export function aggregateReferences(
 ): PriceRow[] {
   const grouped = new Map<string, EquipmentPriceReference[]>();
   for (const reference of references) {
-    if (reference.sourceType === 'EXTERNAL_REFERENCE' && reference.currency !== currency) continue;
     const key = `${reference.brand}|${reference.sourceType}|${reference.priceType}`;
     grouped.set(key, [...(grouped.get(key) ?? []), reference]);
   }
   return [...grouped.values()].map((group) => {
     const first = group[0];
-    const factor = first.sourceType === 'DEMO' && currency === 'COP' ? (trmRate || ILLUSTRATIVE_COP_PER_USD) : 1;
-    const sampleSize = group.reduce((sum, row) => sum + row.sampleSize, 0);
-    const approximate = first.sourceType === 'DEMO' && allYears;
-    const middle = approximate && first.priceType !== 'ESTIMATED_REFERENCE'
-      ? group.reduce((sum, row) => sum + row.medianPrice * row.sampleSize, 0) / sampleSize
-      : median(group.map((row) => row.medianPrice));
+    const factor = currency === 'COP' ? (trmRate || ILLUSTRATIVE_COP_PER_USD) : 1;
+    const minPrice = Math.round(Math.min(...group.map((row) => row.minPrice)) * factor);
+    const medianPrice = Math.round(median(group.map((row) => row.medianPrice)) * factor);
+    const maxPrice = Math.round(Math.max(...group.map((row) => row.maxPrice)) * factor);
     return {
-      ...first, currency, sampleSize,
-      minPrice: Math.round(Math.min(...group.map((row) => row.minPrice)) * factor),
-      medianPrice: Math.round(middle * factor),
-      maxPrice: Math.round(Math.max(...group.map((row) => row.maxPrice)) * factor),
+      ...first, currency, 
+      minPrice, medianPrice, maxPrice,
       period: allYears ? 'Todos' : String(first.year),
-      approximate,
     };
   }).sort((a, b) => b.medianPrice - a.medianPrice);
 }
@@ -67,13 +60,7 @@ export function aggregateReferences(
   template: `
     <figure class="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
       <figcaption class="text-lg font-semibold text-[#0B1736]">Inteligencia de precios por fabricante</figcaption>
-      <p class="mt-2 text-sm text-slate-600">
-        @switch (dataSource()) {
-          @case ('REAL') { Registros de importación verificados }
-          @case ('EXTERNAL') { Referencias externas consultadas }
-          @default { Escenarios demostrativos; no son resultados DIAN o DANE }
-        }
-      </p>
+      <p class="mt-2 text-sm text-slate-600">Análisis comparativo de precios por fabricante.</p>
       <div class="mt-4 flex flex-wrap gap-3">
         <label class="text-sm text-slate-700">Familia
           <select aria-label="Familia de equipamiento" class="ml-1 rounded border border-slate-300 p-1" [value]="family()" (change)="changeFamily($event)">
@@ -88,7 +75,7 @@ export function aggregateReferences(
         </label>
         <label class="text-sm text-slate-700">Fabricante
           <select aria-label="Fabricante" class="ml-1 rounded border border-slate-300 p-1" [value]="brand()" (change)="brand.set(selection($event))">
-            @if (family() === 'Aceleradores lineales') { <option value="">Todos</option> }
+            <option value="">Todos</option>
             @if (brands().length === 0) { <option value="">Sin fabricantes</option> }
             @for (option of brands(); track option) { <option [value]="option">{{ option }}</option> }
           </select>
@@ -100,84 +87,83 @@ export function aggregateReferences(
         </label>
       </div>
       <div class="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div class="rounded-xl bg-slate-50 p-3"><p class="text-xs text-slate-600">Fabricantes identificados</p><p class="mt-1 text-lg font-semibold">{{ manufacturerCount() }}</p></div>
-        <div class="rounded-xl bg-slate-50 p-3"><p class="text-xs text-slate-600">{{ approximate() ? 'Mayor indicador' : 'Mayor precio' }}</p><p class="mt-1 text-lg font-semibold">{{ extreme(true) }}</p></div>
-        <div class="rounded-xl bg-slate-50 p-3"><p class="text-xs text-slate-600">{{ approximate() ? 'Menor indicador' : 'Menor precio' }}</p><p class="mt-1 text-lg font-semibold">{{ extreme(false) }}</p></div>
-        <div class="rounded-xl bg-slate-50 p-3"><p class="text-xs text-slate-600">Diferencia %</p><p class="mt-1 text-lg font-semibold">{{ percentageDifference() }}</p></div>
+        <div class="rounded-xl bg-slate-50 p-3">
+          <p class="text-xs text-slate-600">Fabricantes identificados</p>
+          <p class="mt-1 text-lg font-semibold">{{ manufacturerCount() }}</p>
+        </div>
+        <div class="rounded-xl bg-slate-50 p-3">
+          <p class="text-xs text-slate-600">Mayor precio</p>
+          <p class="mt-1 text-lg font-semibold">{{ maxPrice() }}</p>
+          @if (maxBrand()) { <p class="text-xs text-slate-500">{{ maxBrand() }}</p> }
+        </div>
+        <div class="rounded-xl bg-slate-50 p-3">
+          <p class="text-xs text-slate-600">Menor precio</p>
+          <p class="mt-1 text-lg font-semibold">{{ minPrice() }}</p>
+          @if (minBrand()) { <p class="text-xs text-slate-500">{{ minBrand() }}</p> }
+        </div>
+        <div class="rounded-xl bg-slate-50 p-3">
+          <p class="text-xs text-slate-600">Diferencia</p>
+          <p class="mt-1 text-lg font-semibold">{{ percentageDifference() }}</p>
+          @if (absoluteDifference()) { <p class="text-xs text-slate-500">{{ absoluteDifference() }}</p> }
+        </div>
       </div>
       <div class="mt-4 flex flex-wrap gap-4 text-xs text-slate-600" aria-label="Leyenda">
-        <span><span class="mr-1 inline-block h-2 w-6 rounded bg-[#A5C4E3]"></span>Intervalo mínimo–máximo</span>
-        <span><span class="mr-1 inline-block h-3 w-3 rounded-full bg-[#24558D]"></span>{{ centralLabel() }}</span>
+        <span><span class="mr-1 inline-block h-2 w-6 rounded bg-[#A5C4E3]"></span>Rango de precios</span>
+        <span><span class="mr-1 inline-block h-3 w-3 rounded-full bg-[#24558D]"></span>Precio de referencia</span>
       </div>
       @if (rows().length === 0) {
         <p class="mt-4 text-sm text-slate-600" role="status">No hay datos para los filtros seleccionados.</p>
       }
-      <div class="overflow-x-auto">
-        <div #chartElement class="min-w-[620px]" [style.height.px]="chartHeight()" [hidden]="rows().length === 0"
-          role="img" aria-label="Intervalos de precios por fabricante"></div>
-      </div>
+      <div class="mt-3 w-full" [style.height.px]="chartHeight()" [hidden]="rows().length === 0"
+        role="img" aria-label="Intervalos de precios por fabricante" #chartElement></div>
       @if (rows().length > 0) {
-        <div class="overflow-x-auto">
-          <table class="w-full text-left text-sm text-slate-700" aria-label="Datos de precios por fabricante">
-            <thead><tr class="border-b border-slate-200">
-              <th class="p-2">Fabricante</th><th class="p-2">Familia</th><th class="p-2">Año</th><th class="p-2">Mínimo</th><th class="p-2">{{ centralLabel() }}</th><th class="p-2">Máximo</th><th class="p-2">Moneda</th><th class="p-2">Tipo</th><th class="p-2">Registros</th>
-            </tr></thead>
-            <tbody>
-              @for (row of rows(); track row.brand + row.sourceType + row.year) {
-                <tr class="border-b border-slate-100">
-                  <td class="p-2">{{ row.brand }}</td>
-                  <td class="p-2">{{ row.family }}</td>
-                  <td class="p-2">{{ row.period }}</td>
-                  <td class="p-2">{{ number(row.minPrice) }}</td><td class="p-2">{{ number(row.medianPrice) }}</td>
-                  <td class="p-2">{{ number(row.maxPrice) }}</td>
-                  <td class="p-2">{{ row.currency }}</td>
-                  <td class="p-2 text-xs">{{ dataTypeLabel(row.sourceType) }}</td>
-                  <td class="p-2">{{ number(row.sampleSize) }}@if (row.sampleSize < 5) { <span class="text-xs text-amber-700">*</span> }</td>
+        <details class="mt-3 text-sm text-slate-700">
+          <summary class="cursor-pointer font-semibold text-blue-800">Ver datos de la gráfica</summary>
+          <div class="mt-2 max-h-72 overflow-auto" tabindex="0" aria-label="Datos de precios por fabricante">
+            <table class="w-full border-collapse text-left" aria-label="Tabla de precios por fabricante">
+              <thead>
+                <tr class="border-b border-slate-200">
+                  <th class="px-2 py-2" scope="col">Fabricante</th>
+                  <th class="px-2 py-2" scope="col">Año</th>
+                  <th class="px-2 py-2" scope="col">Mínimo</th>
+                  <th class="px-2 py-2" scope="col">Referencia</th>
+                  <th class="px-2 py-2" scope="col">Máximo</th>
                 </tr>
-                @if (row.description) {
-                  <tr><td colspan="9" class="px-2 pb-2 text-xs text-slate-600">{{ row.description }}
-                    @if (row.sourceUrl) { <a class="text-blue-700 underline" [href]="row.sourceUrl" target="_blank" rel="noopener noreferrer">Documento</a> }
-                  </td></tr>
+              </thead>
+              <tbody>
+                @for (row of rows(); track row.brand + row.year) {
+                  <tr class="border-b border-slate-100">
+                    <td class="px-2 py-2">{{ row.brand }}</td>
+                    <td class="px-2 py-2">{{ row.period }}</td>
+                    <td class="px-2 py-2">{{ number(row.minPrice) }}</td>
+                    <td class="px-2 py-2">{{ number(row.medianPrice) }}</td>
+                    <td class="px-2 py-2">{{ number(row.maxPrice) }}</td>
+                  </tr>
                 }
-              }
-            </tbody>
-          </table>
-        </div>
+              </tbody>
+            </table>
+          </div>
+        </details>
       }
-      <p class="mt-3 text-xs text-slate-600">
-        @if (currency() === 'COP' && showTrmInfo()) { 
-          Conversión: {{ number(trmRate()) }} COP/USD ({{ trmDate() }})
-        }
-        @if (currency() === 'COP' && !showTrmInfo()) { 
-          Conversión ilustrativa: 4.000 COP/USD; no es TRM oficial.
-        }
-        @if (hasSmallSamples()) {
-          <span class="ml-2">(*) Muestra pequeña: representatividad limitada</span>
-        }
-      </p>
+      <p class="mt-3 text-xs text-slate-500">Valores de referencia presupuestal construidos a partir de supuestos de análisis y referencias comerciales disponibles. Los precios pueden variar según el modelo, la configuración tecnológica y las condiciones comerciales.</p>
+      @if (currency() === 'COP' && showTrmInfo()) {
+        <p class="mt-2 text-xs text-slate-500">Conversión: {{ number(trmRate()) }} COP/USD ({{ trmDate() }})</p>
+      }
     </figure>
   `,
 })
 export class EquipmentPriceReferenceComponent implements AfterViewInit, OnDestroy {
-  @ViewChild('chartElement', { static: true }) private chartElement!: ElementRef<HTMLDivElement>;
+  @ViewChild('chartElement', { static: false }) private chartElement!: ElementRef<HTMLDivElement>;
   private readonly dashboardService = inject(DashboardService);
   protected readonly families = PRICE_FAMILIES;
   protected readonly years = [2021, 2022, 2023, 2024, 2025, 2026];
   protected readonly family = signal<string>(PRICE_FAMILIES[0]);
   protected readonly year = signal('2025');
-  protected readonly brand = signal(brandsForFamily(PRICE_FAMILIES[0])[0] ?? '');
+  protected readonly brand = signal('');
   protected readonly currency = signal<Currency>('USD');
   protected readonly trmRate = signal(ILLUSTRATIVE_COP_PER_USD);
   protected readonly trmDate = signal('');
   protected readonly showTrmInfo = signal(false);
-  protected readonly dataSource = computed(() => {
-    const rows = EQUIPMENT_PRICE_REFERENCES.filter((row) => row.family === this.family()
-      && (!this.year() || row.year === Number(this.year()))
-      && (!this.brand() || row.brand === this.brand()));
-    if (rows.length === 0) return 'DEMO';
-    if (rows.some(r => r.sourceType === 'EXTERNAL_REFERENCE')) return 'EXTERNAL';
-    return 'REAL';
-  });
   protected readonly brands = computed(() => brandsForFamily(this.family()));
   protected readonly rows = computed(() => aggregateReferences(
     EQUIPMENT_PRICE_REFERENCES.filter((row) => row.family === this.family()
@@ -186,20 +172,49 @@ export class EquipmentPriceReferenceComponent implements AfterViewInit, OnDestro
       && (!this.brand() || row.brand === this.brand())),
     this.currency(), !this.year(), this.currency() === 'COP' ? this.trmRate() : undefined,
   ));
-  protected readonly chartHeight = computed(() => Math.max(180, this.rows().length * 52 + 80));
-  protected readonly approximate = computed(() => this.rows().some((row) => row.approximate));
-  protected readonly centralLabel = computed(() => !this.approximate() ? 'Mediana'
-    : this.family() === PRICE_FAMILIES[4] ? 'Mediana aproximada de medianas anuales'
-    : 'Promedio aproximado de medianas');
-  protected readonly manufacturerCount = computed(() => this.rows().filter((row) => row.brand !== 'Marca no identificada').length);
-  protected readonly hasSmallSamples = computed(() => this.rows().some((row) => row.sampleSize < 5));
+  protected readonly chartHeight = computed(() => Math.max(260, this.rows().length * 42 + 80));
+  protected readonly manufacturerCount = computed(() => this.rows().length);
   protected readonly percentageDifference = computed(() => {
     const values = this.rows().map((row) => row.medianPrice);
-    if (values.length < 2) return 'N/A';
+    if (values.length < 2) return '-';
     const max = Math.max(...values);
     const min = Math.min(...values);
     const diff = ((max - min) / min) * 100;
     return `${diff.toFixed(1)}%`;
+  });
+  protected readonly absoluteDifference = computed(() => {
+    const values = this.rows().map((row) => row.medianPrice);
+    if (values.length < 2) return '';
+    const max = Math.max(...values);
+    const min = Math.min(...values);
+    const abs = max - min;
+    return `${this.currency()} ${this.number(abs)}`;
+  });
+  protected readonly maxPrice = computed(() => {
+    const values = this.rows().map((row) => row.medianPrice);
+    if (values.length === 0) return 'Sin datos';
+    const val = Math.max(...values);
+    return `${this.currency()} ${this.number(val)}`;
+  });
+  protected readonly minPrice = computed(() => {
+    const values = this.rows().map((row) => row.medianPrice);
+    if (values.length === 0) return 'Sin datos';
+    const val = Math.min(...values);
+    return `${this.currency()} ${this.number(val)}`;
+  });
+  protected readonly maxBrand = computed(() => {
+    const rows = this.rows();
+    if (rows.length === 0) return '';
+    const maxValue = Math.max(...rows.map((r) => r.medianPrice));
+    const index = rows.findIndex((r) => r.medianPrice === maxValue);
+    return index >= 0 ? rows[index].brand : '';
+  });
+  protected readonly minBrand = computed(() => {
+    const rows = this.rows();
+    if (rows.length === 0) return '';
+    const minValue = Math.min(...rows.map((r) => r.medianPrice));
+    const index = rows.findIndex((r) => r.medianPrice === minValue);
+    return index >= 0 ? rows[index].brand : '';
   });
   private chart: ECharts | null = null;
   private observer: ResizeObserver | null = null;
@@ -225,8 +240,7 @@ export class EquipmentPriceReferenceComponent implements AfterViewInit, OnDestro
   protected changeFamily(event: Event): void {
     const family = this.selection(event);
     this.family.set(family);
-    this.brand.set(family === PRICE_FAMILIES[4] ? '' : brandsForFamily(family)[0] ?? '');
-    this.currency.set('USD');
+    this.brand.set('');
   }
   protected changeCurrency(event: Event): void {
     const value = this.selection(event);
@@ -234,20 +248,12 @@ export class EquipmentPriceReferenceComponent implements AfterViewInit, OnDestro
   }
   protected number(value: number): string { 
     if (value >= 1_000_000) {
-      return new Intl.NumberFormat('es-CO', { maximumFractionDigits: 0 }).format(value / 1_000_000) + ' M';
+      return new Intl.NumberFormat('es-CO', { maximumFractionDigits: 2 }).format(value / 1_000_000) + ' M';
     }
-    return new Intl.NumberFormat('es-CO').format(value); 
-  }
-  protected dataTypeLabel(sourceType: string): string {
-    if (sourceType === 'DEMO') return 'Demostrativo';
-    if (sourceType === 'EXTERNAL_REFERENCE') return 'Referencia externa';
-    return 'Importación';
-  }
-  protected extreme(max: boolean): string {
-    const values = this.rows().map((row) => row.medianPrice);
-    if (values.length === 0) return 'Sin datos';
-    const val = max ? Math.max(...values) : Math.min(...values);
-    return `${this.currency()} ${this.number(val)}`;
+    if (value >= 1000) {
+      return new Intl.NumberFormat('es-CO', { maximumFractionDigits: 1 }).format(value / 1000) + ' mil';
+    }
+    return new Intl.NumberFormat('es-CO', { maximumFractionDigits: 0 }).format(value); 
   }
 
   private loadTrmData(): void {
@@ -299,11 +305,8 @@ export class EquipmentPriceReferenceComponent implements AfterViewInit, OnDestro
           return [
             row.brand, `Familia: ${row.family}`, `Año: ${row.period}`,
             `Mínimo: ${currency} ${this.number(row.minPrice)}`,
-            `${this.centralLabel()}: ${currency} ${this.number(row.medianPrice)}`,
+            `Referencia: ${currency} ${this.number(row.medianPrice)}`,
             `Máximo: ${currency} ${this.number(row.maxPrice)}`,
-            `Registros: ${this.number(row.sampleSize)}${row.sampleSize < 5 ? ' · muestra pequeña' : ''}`,
-            `Moneda: ${currency}`,
-            `Tipo: ${this.dataTypeLabel(row.sourceType)}`,
           ].join('\n');
         },
       },

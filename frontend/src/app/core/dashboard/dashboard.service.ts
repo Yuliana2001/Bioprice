@@ -48,4 +48,11 @@ export class DashboardService {
   getAnalyticsChart(id: AnalyticsChartId): Observable<AnalyticsChartResponse> {
     return this.http.get<AnalyticsChartResponse>(`/api/dashboard/graficas/${id}`);
   }
+
+  updateTRM(): Observable<{ message: string; output: string }> {
+    return this.http.post<{ message: string; output: string }>(
+      '/api/dashboard/actualizar-trm',
+      {}
+    );
+  }
 }

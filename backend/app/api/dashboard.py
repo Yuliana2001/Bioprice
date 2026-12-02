@@ -1,4 +1,6 @@
 import logging
+import subprocess
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
@@ -61,4 +63,50 @@ def brand_model_matches(
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="El archivo de resultados no se puede leer o no cumple el contrato esperado.",
+        ) from exc
+
+
+@router.post("/actualizar-trm")
+def update_trm(_: User = Depends(get_current_user)) -> dict:
+    """Ejecuta el script actualizar_trm.py para actualizar la TRM del dashboard."""
+    try:
+        # Obtener la ruta del script
+        script_path = Path(__file__).resolve().parent.parent.parent.parent / "actualizar_trm.py"
+        
+        if not script_path.exists():
+            raise FileNotFoundError(f"El script actualizar_trm.py no existe en {script_path}")
+        
+        # Ejecutar el script
+        result = subprocess.run(
+            ["python", str(script_path)],
+            capture_output=True,
+            text=True,
+            timeout=300  # 5 minutos de timeout
+        )
+        
+        if result.returncode != 0:
+            logger.error(f"Error ejecutando actualizar_trm.py: {result.stderr}")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Error actualizando la TRM: {result.stderr}",
+            )
+        
+        logger.info("TRM actualizada correctamente")
+        return {"message": "TRM actualizada correctamente", "output": result.stdout}
+        
+    except FileNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc
+    except subprocess.TimeoutExpired:
+        raise HTTPException(
+            status_code=status.HTTP_408_REQUEST_TIMEOUT,
+            detail="El script actualizar_trm.py tardó demasiado en ejecutarse",
+        )
+    except Exception as exc:
+        logger.error(f"Error inesperado actualizando la TRM: {exc}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error inesperado: {str(exc)}",
         ) from exc

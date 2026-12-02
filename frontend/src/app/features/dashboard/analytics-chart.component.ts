@@ -187,6 +187,11 @@ export class AnalyticsChartComponent implements OnInit, AfterViewInit, OnDestroy
   private observer: ResizeObserver | null = null;
 
   ngOnInit(): void {
+    this.loadChartData();
+  }
+
+  private loadChartData(): void {
+    this.state.set('loading');
     this.dashboard.getAnalyticsChart(this.spec.id).subscribe({
       next: (response) => {
         this.rows.set(response.data);
@@ -199,6 +204,10 @@ export class AnalyticsChartComponent implements OnInit, AfterViewInit, OnDestroy
         this.state.set(error instanceof HttpErrorResponse && error.status === 404 ? 'missing' : 'error');
       },
     });
+  }
+
+  public reload(): void {
+    this.loadChartData();
   }
 
   ngAfterViewInit(): void {
@@ -297,14 +306,19 @@ export class AnalyticsChartComponent implements OnInit, AfterViewInit, OnDestroy
   }
 
   protected latestTrm(): { month: string; value: number } | null {
-    const latest = this.filteredRows()
+    // Obtener el promedio mensual del mes anterior (no el actual)
+    const sorted = this.rows()
       .filter((row) => typeof row['PERIODO'] === 'string' && typeof row['TRM_PROMEDIO_COP_USD'] === 'number')
-      .sort((a, b) => String(b['PERIODO']).localeCompare(String(a['PERIODO'])))[0];
-    if (!latest || typeof latest['PERIODO'] !== 'string' || typeof latest['TRM_PROMEDIO_COP_USD'] !== 'number') return null;
-    return { month: latest['PERIODO'].slice(0, 7), value: latest['TRM_PROMEDIO_COP_USD'] };
+      .sort((a, b) => String(b['PERIODO']).localeCompare(String(a['PERIODO'])));
+    
+    // Obtener el segundo más reciente (mes anterior)
+    const previous = sorted.length > 1 ? sorted[1] : sorted[0];
+    if (!previous || typeof previous['PERIODO'] !== 'string' || typeof previous['TRM_PROMEDIO_COP_USD'] !== 'number') return null;
+    return { month: previous['PERIODO'].slice(0, 7), value: previous['TRM_PROMEDIO_COP_USD'] };
   }
 
   protected dailyTrm(): { date: string; value: number } | null {
+    // Obtener la TRM diaria más reciente
     const latest = this.rows()
       .filter((row) => typeof row['FECHA_TRM_DIARIA'] === 'string' && typeof row['TRM_DIARIA_COP_USD'] === 'number')
       .sort((a, b) => String(b['FECHA_TRM_DIARIA']).localeCompare(String(a['FECHA_TRM_DIARIA'])))[0];
